@@ -1,6 +1,11 @@
 :root {
   --navy: #0f1d33;
   --navy-2: #1b2d4d;
+  --header-text: #ffffff;
+  --live: #ff4d4d;
+  --sheet-bar: #000000;
+  --sheet-bar-text: #ffffff;
+  --sheet-rule: #000000;
   --ink: #17202e;
   --muted: #5b6678;
   --line: #d9dee7;
@@ -32,14 +37,14 @@ p { margin: .4rem 0; }
 
 /* ---------- top bar ---------- */
 .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
-  background: var(--navy); color: #fff; padding: .6rem 1.2rem; }
-.brand { color: #fff; text-decoration: none; font-weight: 700; letter-spacing: .02em; font-size: 1.05rem; white-space: nowrap; }
-.brand-mark { color: #ff4d4d; font-size: .8rem; vertical-align: 2px; }
+  background: var(--navy); color: var(--header-text); padding: .6rem 1.2rem; }
+.brand { color: var(--header-text); display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; font-weight: 700; letter-spacing: .02em; font-size: 1.05rem; white-space: nowrap; }
+.brand-mark { color: var(--live); font-size: .8rem; vertical-align: 2px; }
 #nav { display: flex; gap: .25rem; flex-wrap: wrap; align-items: center; margin-left: auto; }
-#nav a, #nav button { color: #dfe7f5; text-decoration: none; padding: .35rem .7rem; border-radius: 6px; background: none;
+#nav a, #nav button { color: var(--header-text); opacity: .88; text-decoration: none; padding: .35rem .7rem; border-radius: 6px; background: none;
   border: 0; font: inherit; cursor: pointer; }
-#nav a:hover, #nav button:hover { background: var(--navy-2); color: #fff; }
-#nav a.active { background: var(--navy-2); color: #fff; }
+#nav a:hover, #nav button:hover { background: var(--navy-2); opacity: 1; }
+#nav a.active { background: var(--navy-2); opacity: 1; }
 #nav .who { color: #9fb0cc; font-size: .85rem; padding: 0 .5rem; }
 #demo-banner { background: #ffd33d; color: #3b2f00; text-align: center; font-size: .85rem; padding: .35rem .8rem; }
 #demo-banner button { margin-left: .6rem; font-size: .8rem; }
@@ -131,13 +136,13 @@ table.list th { font-size: .78rem; text-transform: uppercase; letter-spacing: .0
 /* ---------- crew sheet (screen + print) ---------- */
 .sheet-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .sheet { background: #fff; border: 1px solid var(--line); padding: 1.2rem 1.4rem; font-size: 13px; }
-.sheet-head { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1.5rem; border-bottom: 3px solid #000; padding-bottom: .6rem; margin-bottom: .6rem; }
+.sheet-head { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: .5rem 1.2rem; align-items: center; border-bottom: 3px solid var(--sheet-rule); padding-bottom: .6rem; margin-bottom: .6rem; }
 .sheet-head h1 { font-size: 1.5rem; margin: 0; }
 .sheet-head .opp { font-size: 1.1rem; font-weight: 600; }
 .sheet-head dl { display: grid; grid-template-columns: auto auto; gap: .1rem .8rem; margin: 0; font-size: .9rem; }
 .sheet-head dt { font-weight: 700; text-align: right; }
 .sheet-head dd { margin: 0; }
-.bar { background: #000; color: #fff; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; text-align: center;
+.bar { background: var(--sheet-bar); color: var(--sheet-bar-text); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; text-align: center;
   padding: .25rem .5rem; margin-top: .9rem; font-size: .85rem; }
 .sheet table { width: 100%; border-collapse: collapse; }
 .sheet th { text-align: left; font-size: .72rem; text-transform: uppercase; border-bottom: 1.5px solid #000; padding: .2rem .35rem; }
@@ -204,3 +209,13 @@ input.search { width: 260px; }
 table.slots input.ccu { width: 90px; }
 table.slots input.path { width: 100%; min-width: 220px; font-size: .85rem; }
 table.slots select.cam.wide { width: 210px; }
+
+#brand-logo { height: 30px; width: auto; max-width: 160px; object-fit: contain; display: block; }
+.sheet-logo { height: 60px; max-width: 170px; width: auto; object-fit: contain; display: block; }
+.net-logo { display: block; width: auto; max-width: 180px; object-fit: contain; }
+.net-text { font-weight: 800; font-size: 1.1rem; border: 2px solid var(--sheet-rule); padding: .1rem .5rem; border-radius: 4px; white-space: nowrap; }
+.sheet-head .net { display: grid; justify-items: center; gap: .2rem; }
+.sheet td.cam { white-space: nowrap; font-weight: 600; }
+@media (max-width: 700px) { .sheet-head { grid-template-columns: 1fr auto auto; } .sheet-head .logo-l, .sheet-head .logo-r { display: none; } }
+@media print { .net-text { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+table.slots select.gear { width: 110px; }

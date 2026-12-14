@@ -3,6 +3,8 @@
   'use strict';
 
   var CONF = window.CREW_CONFIG || {};
+  var BRAND = window.CREW_BRAND || {};
+  var SITE_NAME = BRAND.siteName || CONF.SITE_NAME || 'Crew Site';
   var DEMO = !CONF.API_URL || /[?&]demo\b/.test(location.search);
   var CREWS = ['Broadcast', 'On-Site', 'Videoboard'];
   var CAMERA_OP = 'Camera Operator';
@@ -406,6 +408,39 @@
       el('div', { class: 'avail' }, seg, note));
   }
 
+  /* ============================== branding ============================== */
+
+  function networkKey(n) { return String(n || '').toUpperCase().replace(/\s+/g, ''); }
+  function networkBadge(g) {
+    var label = !g.crews.Broadcast && !g.network ? 'Videoboard Only' : (g.network || '');
+    if (!label) return null;
+    var map = BRAND.networkLogos || {}, src = null;
+    Object.keys(map).forEach(function (k) { if (networkKey(k) === networkKey(label)) src = map[k]; });
+    var text = el('span', { class: 'net-text', text: label });
+    if (!src) return text;
+    var img = el('img', { class: 'net-logo', src: src, alt: label, style: 'height:' + (Number(BRAND.networkLogoHeight) || 44) + 'px' });
+    img.addEventListener('error', function () { img.replaceWith(text); });
+    return img;
+  }
+  function applyBrand() {
+    var c = BRAND.colors || {}, root = document.documentElement.style;
+    var vars = { '--navy': c.header, '--navy-2': c.headerHover, '--header-text': c.headerText, '--accent': c.accent,
+      '--accent-ink': c.accentText, '--bg': c.background, '--live': c.liveDot, '--sheet-bar': c.sheetBar,
+      '--sheet-bar-text': c.sheetBarText, '--sheet-rule': c.sheetRule };
+    Object.keys(vars).forEach(function (k) { if (vars[k]) root.setProperty(k, vars[k]); });
+    var f = BRAND.font || {};
+    if (f.googleFontsUrl && /^https:\/\/fonts\.googleapis\.com\//.test(f.googleFontsUrl)) {
+      document.head.appendChild(el('link', { rel: 'stylesheet', href: f.googleFontsUrl }));
+    }
+    if (f.family) root.setProperty('--font', f.family);
+    if (BRAND.logo) {
+      var lg = document.getElementById('brand-logo'); lg.src = BRAND.logo; lg.alt = SITE_NAME; lg.hidden = false;
+      lg.addEventListener('error', function () { lg.hidden = true; document.querySelector('.brand-mark').hidden = false; });
+      document.querySelector('.brand-mark').hidden = true;
+    }
+    if (BRAND.favicon) { var fi = document.querySelector('link[rel=icon]'); if (fi) fi.href = BRAND.favicon; }
+  }
+
   /* ============================== view: crew sheet ============================== */
 
   function viewSheet(code) {
@@ -413,24 +448,30 @@
       var g = d.game, u = d.user;
       var calls = d.schedule.filter(function (r) { return r.crewCall; });
       var head = el('div', { class: 'sheet-head' },
+        el('div', { class: 'logo-l' }, BRAND.logo ? el('img', { class: 'sheet-logo', src: BRAND.logo, alt: SITE_NAME }) : null),
         el('div', null, el('h1', { text: g.sport }), el('div', { class: 'opp', text: 'vs ' + g.opp }),
           el('div', { text: fmtDate(g.date, true) }), g.venue ? el('div', { class: 'muted', text: g.venue }) : null),
         el('dl', null,
           calls.map(function (r) { return [el('dt', { text: r.label.replace(/,.*$/, '') + ':' }), el('dd', { text: r.timeText })]; }),
           g.network ? [el('dt', { text: 'On Air:' }), el('dd', { text: (g.onAir || g.time) + ' · ' + g.network })] : null,
           [el('dt', { text: 'Game:' }), el('dd', { text: g.time })],
-          [el('dt', { text: 'Code:' }), el('dd', { text: g.code })]));
+          [el('dt', { text: 'Code:' }), el('dd', { text: g.code })]),
+        el('div', { class: 'logo-r' }, BRAND.sheetLogoRight ? el('img', { class: 'sheet-logo', src: BRAND.sheetLogoRight, alt: '' }) : null));
+      // network logo sits between the title block and the times
+      head.insertBefore(el('div', { class: 'net' }, networkBadge(g)), head.children[2]);
       var sections = CREWS.filter(function (c) { return g.crews[c]; }).map(function (c) {
         var rows = d.positions.filter(function (p) { return p.crew === c; });
         if (!rows.length) return null;
         var room = c === 'Broadcast' ? g.bcr : c === 'Videoboard' ? g.vcr : g.venue;
         var title = (c === 'Broadcast' ? 'Broadcast crew' + (g.network ? ' – ' + g.network : '') : c === 'On-Site' ? 'On site crew' : 'Videoboard crew') + (room ? ' (' + room + ')' : '');
+        var hasCam = rows.some(function (p) { return p.isCamera; });
         return [el('div', { class: 'bar', text: title }),
-          el('table', null, el('thead', null, el('tr', null, ['Position', 'Name', 'Notes', 'Cell', 'Email'].map(function (h) { return el('th', { text: h }); }))),
+          el('table', null, el('thead', null, el('tr', null, ['Position', 'Name', hasCam ? 'Cam / CCU' : null, 'Notes', 'Cell', 'Email'].filter(Boolean).map(function (h) { return el('th', { text: h }); }))),
             el('tbody', null, rows.map(function (p) {
               return el('tr', { class: p.me ? 'me' : '' }, el('td', { class: 'pos', text: p.slot }),
                 p.name ? el('td', { text: p.name }) : el('td', { class: 'open', text: 'open' }),
-                el('td', { text: [p.notes, p.isCamera && p.camNum ? 'Cam ' + p.camNum : ''].filter(Boolean).join(' · ') }),
+                hasCam ? el('td', { class: 'cam', text: p.isCamera ? ['Cam ' + (p.camNum || '?'), p.ccu ? p.ccu : 'CCU –'].join(' · ') : '' }) : null,
+                el('td', { text: p.notes || '' }),
                 el('td', null, p.phone ? el('a', { href: 'tel:' + p.phone.replace(/[^\d+]/g, ''), text: p.phone }) : ''),
                 el('td', null, p.email ? el('a', { href: 'mailto:' + p.email, text: p.email }) : ''));
             })))];
@@ -439,19 +480,19 @@
       var schedTable = d.schedule.length ? [el('div', { class: 'bar', text: 'Game day schedule' }),
         el('table', null, el('tbody', null, d.schedule.map(function (r) { return el('tr', null, el('td', { class: 'time', text: r.timeText }), el('td', { text: r.label.replace(/\{NETWORK\}/g, g.network || 'air') })); })))] : null;
       var camTable = cams.length ? [el('div', { class: 'bar', text: 'Camera assignments' }),
-        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Lens', 'CCU', 'Pathway to PCR', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
+        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Model', 'Lens', 'CCU', 'Pathway to PCR', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
           el('tbody', null, cams.map(function (p) {
             return el('tr', { class: p.me ? 'me' : '' }, el('td', { class: 'pos', text: 'Camera ' + (p.camNum || '?') }), el('td', { text: p.cam.desc }),
-              el('td', { text: p.cam.type }), el('td', { text: p.cam.lens }), el('td', { class: 'pos', text: p.ccu || '' }), el('td', { class: 'path', text: p.cam.path }),
+              el('td', { text: p.cam.type }), el('td', { text: p.model || '' }), el('td', { text: p.lens || '' }), el('td', { class: 'pos', text: p.ccu || '' }), el('td', { class: 'path', text: p.cam.path }),
               el('td', { text: p.name || 'open' }));
           })))] : null;
       var povs = (d.pov || []).slice().sort(function (a, b) { return (parseFloat(a.camNum) || 999) - (parseFloat(b.camNum) || 999); });
       var povTable = povs.length ? [el('div', { class: 'bar', text: 'POV cameras' }),
-        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Lens', 'FS', 'Pathway to PCR'].map(function (h) { return el('th', { text: h }); }))),
+        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Model', 'Lens', 'FS', 'Pathway to PCR'].map(function (h) { return el('th', { text: h }); }))),
           el('tbody', null, povs.map(function (v) {
-            var c = v.cam || { desc: '', type: '', lens: '', path: '' };
+            var c = v.cam || { desc: '', type: '', path: '' };
             return el('tr', null, el('td', { class: 'pos', text: 'Camera ' + (v.camNum || '?') }), el('td', { text: c.desc + (v.notes ? ' – ' + v.notes : '') }),
-              el('td', { text: c.type }), el('td', { text: c.lens }), el('td', { class: 'pos', text: v.fs || '' }), el('td', { class: 'path', text: c.path }));
+              el('td', { text: c.type }), el('td', { text: v.model || '' }), el('td', { text: v.lens || '' }), el('td', { class: 'pos', text: v.fs || '' }), el('td', { class: 'path', text: c.path }));
           })))] : null;
       var strike = d.strike.length ? [el('div', { class: 'bar', text: 'Strike plan' }),
         el('table', null, el('tbody', null, d.strike.map(function (s) { return el('tr', null, el('td', { class: 'pos', text: s.dept }), el('td', { text: s.instr })); })))] : null;
@@ -597,14 +638,24 @@
       var noCcu = manned.filter(function (p) { return !String(p.ccu || '').trim(); }).length;
       var noFs = W.pov.filter(function (v) { return !String(v.fs || '').trim(); }).length;
       function defPath(id) { return cams[id] ? cams[id].path || '' : ''; }
+      var EQ = d.equipment || { models: [], lenses: [] };
+      function gear(list, obj, key, what) {
+        var opts = list.slice(); if (obj[key] && opts.indexOf(obj[key]) < 0) opts.push(obj[key]);
+        var sel = el('select', { class: 'gear', disabled: ro, 'aria-label': what, onchange: function (e) { obj[key] = e.target.value; markDirty(); } },
+          el('option', { value: '', text: key === 'model' ? 'Model…' : 'Lens…' }), opts.map(function (o) { return el('option', { value: o, text: o }); }));
+        sel.value = obj[key] || '';
+        return sel;
+      }
       var mannedTable = manned.length ? el('table', { class: 'slots' },
-        el('thead', null, el('tr', null, ['Camera', 'Slot', 'Position', 'CCU', 'Pathway (override only if different)', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
+        el('thead', null, el('tr', null, ['Camera', 'Slot', 'Position', 'Model', 'Lens', 'CCU', 'Pathway (override only if different)', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
         el('tbody', null, manned.map(function (p) {
           var c = cams[p.camId];
           return el('tr', null,
             el('td', { class: 'pos', text: p.camNum ? 'Cam ' + p.camNum : '—' }),
             el('td', { text: p.slot }),
             el('td', { class: 'small', text: c ? c.desc + ' (' + c.type + ')' : 'Pick a camera position above' }),
+            el('td', null, gear(EQ.models, p, 'model', 'Camera model for ' + p.slot)),
+            el('td', null, gear(EQ.lenses, p, 'lens', 'Lens for ' + p.slot)),
             el('td', null, el('input', { class: 'ccu', value: p.ccu || '', placeholder: 'CCU #', disabled: ro, 'aria-label': 'CCU for ' + p.slot,
               oninput: function (e) { p.ccu = e.target.value; markDirty(); } })),
             el('td', null, el('input', { class: 'path', value: p.pathOverride || '', placeholder: defPath(p.camId) || 'pathway', title: defPath(p.camId), disabled: ro,
@@ -615,7 +666,7 @@
         var ar = a.type === 'Static' || a.type === 'PTZ' ? 0 : 1, br = b.type === 'Static' || b.type === 'PTZ' ? 0 : 1; return ar - br;
       });
       var povTable = W.pov.length ? el('table', { class: 'slots' },
-        el('thead', null, el('tr', null, ['', 'Camera #', 'Camera position', 'FS', 'Pathway (override only if different)', 'Notes', ''].map(function (h) { return el('th', { text: h }); }))),
+        el('thead', null, el('tr', null, ['', 'Camera #', 'Camera position', 'Model', 'Lens', 'FS', 'Pathway (override only if different)', 'Notes', ''].map(function (h) { return el('th', { text: h }); }))),
         el('tbody', null, W.pov.map(function (v, i) {
           return el('tr', null,
             el('td', { class: 'moves' },
@@ -624,6 +675,8 @@
             el('td', null, el('input', { class: 'num', value: v.camNum || '', placeholder: '#', disabled: ro, 'aria-label': 'POV camera number', oninput: function (e) { v.camNum = e.target.value.trim(); markDirty(); } })),
             el('td', null, el('select', { class: 'cam wide', value: v.camId || '', disabled: ro, 'aria-label': 'POV camera position', onchange: function (e) { v.camId = e.target.value; markDirty(); renderCams(); } },
               el('option', { value: '', text: 'Camera position…' }), povOpts.map(function (c) { return el('option', { value: c.id, text: c.desc + ' (' + c.type + ')' }); }))),
+            el('td', null, gear(EQ.models, v, 'model', 'POV camera model')),
+            el('td', null, gear(EQ.lenses, v, 'lens', 'POV lens')),
             el('td', null, el('input', { class: 'ccu', value: v.fs || '', placeholder: 'FS #', disabled: ro, 'aria-label': 'FS', oninput: function (e) { v.fs = e.target.value; markDirty(); } })),
             el('td', null, el('input', { class: 'path', value: v.pathOverride || '', placeholder: defPath(v.camId) || 'pathway', title: defPath(v.camId), disabled: ro, 'aria-label': 'POV pathway override',
               oninput: function (e) { v.pathOverride = e.target.value; markDirty(); } })),
@@ -634,11 +687,11 @@
         el('div', { class: 'row' }, el('h2', { style: 'margin:0', text: 'Camera plan' }), el('span', { class: 'spacer' }),
           manned.length ? chip(noCcu ? noCcu + ' without CCU' : 'All CCUs set', noCcu ? 'warn' : 'ok') : null,
           W.pov.length ? chip(noFs ? noFs + ' POV without FS' : 'All FS set', noFs ? 'warn' : 'ok') : null),
-        el('p', { class: 'small muted', text: 'CCUs and FS change every game, so they start blank and are never copied. Pathways come from Camera Positions – type an override only when this game is different.' }),
+        el('p', { class: 'small muted', text: 'Model and lens come from the Equipment tab and are copied with the crew. CCUs and FS change every game, so they start blank and are never copied. Pathways come from Camera Positions – type an override only when this game is different.' }),
         el('h3', { text: 'Manned cameras – CCU' }), el('div', { class: 'table-wrap' }, mannedTable),
         el('h3', { text: 'POV cameras (unmanned) – FS' }), el('div', { class: 'table-wrap' }, povTable),
         ro ? null : el('div', { class: 'add-row' }, el('button', { text: '+ Add POV camera', onclick: function () {
-          W.pov.push({ _id: ++uid, camNum: '', camId: '', fs: '', pathOverride: '', notes: '' }); markDirty(); renderCams();
+          W.pov.push({ _id: ++uid, camNum: '', camId: '', model: '', lens: '', fs: '', pathOverride: '', notes: '' }); markDirty(); renderCams();
         } }))
       ]);
     }
@@ -671,7 +724,7 @@
           oninput: function (e) { r.slot = e.target.value; r._auto = false; markDirty(); } }), null),
         el('td', null, el('select', { class: 'pos', value: r.position, disabled: ro, 'aria-label': 'Position', onchange: function (e) {
           r.position = e.target.value; if (r._auto) r.slot = label(r.position, r._n || 1, r.camNum);
-          if (!isCam(r.position)) { r.camNum = ''; r.camId = ''; r.ccu = ''; r.pathOverride = ''; }
+          if (!isCam(r.position)) { r.camNum = ''; r.camId = ''; r.model = ''; r.lens = ''; r.ccu = ''; r.pathOverride = ''; }
           markDirty(); renderSlots();
         } }, posOpts.map(function (p) { return el('option', { value: p.name, text: p.name + (p.active ? '' : ' (retired)') }); }))),
         el('td', null, camera ? el('div', { class: 'row', style: 'gap:.3rem;flex-wrap:nowrap' },
@@ -742,7 +795,7 @@
           var rows = [];
           for (var i = 1; i <= k; i++) {
             var n = existing + i;
-            rows.push({ _id: ++uid, _auto: true, _n: n, crew: crew, slot: label(pos, n, ''), position: pos, camNum: '', camId: '', ccu: '', pathOverride: '', email: '', source: 'Added', copiedFrom: '', notes: '' });
+            rows.push({ _id: ++uid, _auto: true, _n: n, crew: crew, slot: label(pos, n, ''), position: pos, camNum: '', camId: '', model: '', lens: '', ccu: '', pathOverride: '', email: '', source: 'Added', copiedFrom: '', notes: '' });
           }
           Array.prototype.splice.apply(W.positions, [at + 1, 0].concat(rows));
           markDirty(); renderSlots(); renderCrews();
@@ -885,8 +938,8 @@
       CREWS.forEach(function (c) { W.positions.forEach(function (p) { if (p.crew === c) ordered.push(p); }); });
       return {
         game: g.code, version: d.version, crews: W.crews, copiedFrom: W.copiedFrom,
-        positions: ordered.map(function (p) { return { crew: p.crew, slot: p.slot, position: p.position, camNum: p.camNum, camId: p.camId, ccu: p.ccu, pathOverride: p.pathOverride, email: p.email, source: p.source, copiedFrom: p.copiedFrom, notes: p.notes }; }),
-        pov: W.pov.map(function (v) { return { camNum: v.camNum, camId: v.camId, fs: v.fs, pathOverride: v.pathOverride, notes: v.notes }; }),
+        positions: ordered.map(function (p) { return { crew: p.crew, slot: p.slot, position: p.position, camNum: p.camNum, camId: p.camId, model: p.model, lens: p.lens, ccu: p.ccu, pathOverride: p.pathOverride, email: p.email, source: p.source, copiedFrom: p.copiedFrom, notes: p.notes }; }),
+        pov: W.pov.map(function (v) { return { camNum: v.camNum, camId: v.camId, model: v.model, lens: v.lens, fs: v.fs, pathOverride: v.pathOverride, notes: v.notes }; }),
         schedule: W.schedule.map(function (r) { return { label: r.label, anchor: r.anchor, offset: r.offset, override: r.override, crewCall: !!r.crewCall, crewCallFor: r.crewCallFor, source: r.source, notes: r.notes }; }),
         strike: W.strike.map(function (s) { return { dept: s.dept, instr: s.instr }; })
       };
@@ -1017,8 +1070,9 @@
 
   /* ============================== boot ============================== */
 
-  document.getElementById('brand-name').textContent = CONF.SITE_NAME || 'Crew Site';
-  document.title = CONF.SITE_NAME || 'Crew Site';
+  applyBrand();
+  document.getElementById('brand-name').textContent = SITE_NAME;
+  document.title = SITE_NAME;
   if (DEMO) {
     var b = document.getElementById('demo-banner'); b.hidden = false;
     add(b, ['Demo mode – sample data in this browser only. ', el('button', { text: 'Reset demo data', onclick: function () {
