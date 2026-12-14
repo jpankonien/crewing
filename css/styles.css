@@ -201,3 +201,6 @@ input.search { width: 260px; }
 
 .cc { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: nowrap; white-space: nowrap; }
 .cc label { display: inline-flex; gap: .2rem; align-items: center; }
+table.slots input.ccu { width: 90px; }
+table.slots input.path { width: 100%; min-width: 220px; font-size: .85rem; }
+table.slots select.cam.wide { width: 210px; }
