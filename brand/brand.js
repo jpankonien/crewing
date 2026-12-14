@@ -16,7 +16,7 @@ window.CREW_BRAND = {
 
   colors: {
     header: '#154734',           // top bar, crew headers in the editor
-    headerHover: '#1b2d4d',      // top-bar hover / active link
+    headerHover: '#FFB81C',      // top-bar hover / active link
     headerText: '#ffffff',
     accent: '#FFB81C',           // buttons, links, "you" chips
     accentText: '#000000',
