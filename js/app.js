@@ -127,17 +127,27 @@
         });
         var s = document.createElement('script'); s.text = code; document.head.appendChild(s);
         if (typeof window.handle_ !== 'function') throw new Error('Demo backend failed to start');
+      })
+      .catch(function () {
+        throw new Error(CONF.API_URL
+          ? 'Demo mode was requested (?demo in the address) but the demo files are not on this site. Remove ?demo from the address.'
+          : 'This site is not connected yet: open js/config.js and paste your Apps Script web app URL (ending in /exec) into API_URL, then commit and hard-refresh.');
       });
     return demoReady;
   }
 
+  var routeSeq = 0;
+  var VIEW_LOADS = { publicSchedule: 1, games: 1, crewSheet: 1, editorData: 1, myProfile: 1, people: 1 };
   function api(action, params) {
+    var seq = routeSeq;
     var body = Object.assign({ action: action, token: Store.token() }, params || {});
     var p = DEMO
       ? startDemo().then(function () { return new Promise(function (res) { setTimeout(function () { res(JSON.parse(JSON.stringify(window.handle_(body)))); }, 120); }); })
       : fetch(CONF.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
           .then(function (r) { if (!r.ok) throw new Error('Server returned ' + r.status); return r.json(); });
     return p.then(function (res) {
+      // A page load that finishes after the user has moved on is dropped, so it can't draw over the new page.
+      if (VIEW_LOADS[action] && seq !== routeSeq) return new Promise(function () {});
       if (res && res.ok) return res.data;
       var e = new Error((res && res.error) || 'Something went wrong.'); e.code = res && res.code;
       if (e.code === 'AUTH' && action !== 'verifyCode') { Store.clear(); go('#/signin?next=' + encodeURIComponent(location.hash)); }
@@ -176,7 +186,7 @@
       return;
     }
     leaveGuard = null; window.onbeforeunload = null;
-    lastHash = location.hash; viewHash = location.hash;
+    lastHash = location.hash; viewHash = location.hash; routeSeq++;
     var h = parseHash();
     for (var i = 0; i < ROUTES.length; i++) {
       var m = h.path.match(ROUTES[i][0]);
@@ -429,11 +439,19 @@
       var schedTable = d.schedule.length ? [el('div', { class: 'bar', text: 'Game day schedule' }),
         el('table', null, el('tbody', null, d.schedule.map(function (r) { return el('tr', null, el('td', { class: 'time', text: r.timeText }), el('td', { text: r.label.replace(/\{NETWORK\}/g, g.network || 'air') })); })))] : null;
       var camTable = cams.length ? [el('div', { class: 'bar', text: 'Camera assignments' }),
-        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Lens', 'CCU / FS', 'Pathway to PCR', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
+        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Lens', 'CCU', 'Pathway to PCR', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
           el('tbody', null, cams.map(function (p) {
             return el('tr', { class: p.me ? 'me' : '' }, el('td', { class: 'pos', text: 'Camera ' + (p.camNum || '?') }), el('td', { text: p.cam.desc }),
-              el('td', { text: p.cam.type }), el('td', { text: p.cam.lens }), el('td', { text: p.cam.ccu }), el('td', { class: 'path', text: p.cam.path }),
+              el('td', { text: p.cam.type }), el('td', { text: p.cam.lens }), el('td', { class: 'pos', text: p.ccu || '' }), el('td', { class: 'path', text: p.cam.path }),
               el('td', { text: p.name || 'open' }));
+          })))] : null;
+      var povs = (d.pov || []).slice().sort(function (a, b) { return (parseFloat(a.camNum) || 999) - (parseFloat(b.camNum) || 999); });
+      var povTable = povs.length ? [el('div', { class: 'bar', text: 'POV cameras' }),
+        el('table', null, el('thead', null, el('tr', null, ['Camera', 'Location', 'Type', 'Lens', 'FS', 'Pathway to PCR'].map(function (h) { return el('th', { text: h }); }))),
+          el('tbody', null, povs.map(function (v) {
+            var c = v.cam || { desc: '', type: '', lens: '', path: '' };
+            return el('tr', null, el('td', { class: 'pos', text: 'Camera ' + (v.camNum || '?') }), el('td', { text: c.desc + (v.notes ? ' – ' + v.notes : '') }),
+              el('td', { text: c.type }), el('td', { text: c.lens }), el('td', { class: 'pos', text: v.fs || '' }), el('td', { class: 'path', text: c.path }));
           })))] : null;
       var strike = d.strike.length ? [el('div', { class: 'bar', text: 'Strike plan' }),
         el('table', null, el('tbody', null, d.strike.map(function (s) { return el('tr', null, el('td', { class: 'pos', text: s.dept }), el('td', { text: s.instr })); })))] : null;
@@ -449,7 +467,7 @@
         g.locked ? chip('Locked', 'lock') : null);
       var empty = !d.positions.length ? el('div', { class: 'notice', text: 'No crew assigned yet for this game.' }) : null;
       mount([actions, d.scheduleIsDefault ? el('div', { class: 'notice warn no-print', text: 'Schedule shown is the sport default – it hasn’t been set for this game yet.' }) : null,
-        el('div', { class: 'sheet' }, head, empty, sections, schedTable, camTable, strike)]);
+        el('div', { class: 'sheet' }, head, empty, sections, schedTable, camTable, povTable, strike)]);
       document.title = g.code + ' – crew sheet';
     });
   }
@@ -471,6 +489,7 @@
     var W = {
       crews: { Broadcast: g.crews.Broadcast, 'On-Site': g.crews['On-Site'], Videoboard: g.crews.Videoboard, bcr: g.bcr || '', vcr: g.vcr || '' },
       positions: d.positions.map(function (p) { return Object.assign({ _id: ++uid }, p); }),
+      pov: (d.pov || []).map(function (v) { return Object.assign({ _id: ++uid }, v); }),
       schedule: d.schedule.map(function (r) { return Object.assign({ _id: ++uid }, r); }),
       strike: d.strike.map(function (s) { return Object.assign({ _id: ++uid }, s); }),
       copiedFrom: ''
@@ -505,6 +524,7 @@
     var saveBar = el('div', { class: 'sticky-save' });
     var crewsBox = el('div', { class: 'card' });
     var slotsBox = el('div');
+    var camBox = el('div', { class: 'card' });
     var schedBox = el('div', { class: 'card' });
     var strikeBox = el('div', { class: 'card' });
     var side = el('div', { class: 'side' });
@@ -546,9 +566,11 @@
       var seen = {}, dups = {};
       W.positions.forEach(function (p) { if (p.email) { if (seen[p.email]) dups[p.email] = true; seen[p.email] = true; } });
       if (!W.positions.length) {
+        var top = d.copyable[0];
         add(slotsBox, el('div', { class: 'notice' }, 'No crew slots yet. ',
-          d.copyable.length && !ro ? el('button', { class: 'link', text: 'Copy from a previous game', onclick: copyFrom }) : null,
-          ro ? null : ' or add slots below.'));
+          top && !ro ? [top.match === 'best' || top.match === 'sport' ? ['Closest match: ', el('b', { text: top.sport + ' vs ' + top.opp + ' (' + fmtDate(top.date) + ', ' + (top.network || 'no network') + ')' }), '. '] : null,
+            el('button', { class: 'link', text: 'Copy crew from game…', onclick: copyFrom })] : null,
+          ro ? null : ' Or add slots below.'));
       }
       CREWS.forEach(function (c) {
         if (!W.crews[c]) return;
@@ -563,7 +585,62 @@
               : el('p', { class: 'muted small', style: 'padding:.4rem', text: 'No slots in this crew.' }),
             ro ? null : addRowBar(c))));
       });
+      renderCams();
       window.scrollTo(0, y);
+    }
+
+    /* ----- camera plan: CCU for manned cameras, FS for POV cameras ----- */
+    function renderCams() {
+      clear(camBox);
+      var manned = W.positions.filter(function (p) { return W.crews[p.crew] && isCam(p.position); })
+        .sort(function (a, b) { return (parseFloat(a.camNum) || 999) - (parseFloat(b.camNum) || 999); });
+      var noCcu = manned.filter(function (p) { return !String(p.ccu || '').trim(); }).length;
+      var noFs = W.pov.filter(function (v) { return !String(v.fs || '').trim(); }).length;
+      function defPath(id) { return cams[id] ? cams[id].path || '' : ''; }
+      var mannedTable = manned.length ? el('table', { class: 'slots' },
+        el('thead', null, el('tr', null, ['Camera', 'Slot', 'Position', 'CCU', 'Pathway (override only if different)', 'Operator'].map(function (h) { return el('th', { text: h }); }))),
+        el('tbody', null, manned.map(function (p) {
+          var c = cams[p.camId];
+          return el('tr', null,
+            el('td', { class: 'pos', text: p.camNum ? 'Cam ' + p.camNum : '—' }),
+            el('td', { text: p.slot }),
+            el('td', { class: 'small', text: c ? c.desc + ' (' + c.type + ')' : 'Pick a camera position above' }),
+            el('td', null, el('input', { class: 'ccu', value: p.ccu || '', placeholder: 'CCU #', disabled: ro, 'aria-label': 'CCU for ' + p.slot,
+              oninput: function (e) { p.ccu = e.target.value; markDirty(); } })),
+            el('td', null, el('input', { class: 'path', value: p.pathOverride || '', placeholder: defPath(p.camId) || 'pathway', title: defPath(p.camId), disabled: ro,
+              'aria-label': 'Pathway override for ' + p.slot, oninput: function (e) { p.pathOverride = e.target.value; markDirty(); } })),
+            el('td', { class: 'small', text: p.email && people[p.email] ? people[p.email].name : 'open' }));
+        }))) : el('p', { class: 'muted small', text: 'No camera slots yet – add Camera Operator slots in a crew above.' });
+      var povOpts = d.cameras.filter(function (c) { return c.active; }).slice().sort(function (a, b) {
+        var ar = a.type === 'Static' || a.type === 'PTZ' ? 0 : 1, br = b.type === 'Static' || b.type === 'PTZ' ? 0 : 1; return ar - br;
+      });
+      var povTable = W.pov.length ? el('table', { class: 'slots' },
+        el('thead', null, el('tr', null, ['', 'Camera #', 'Camera position', 'FS', 'Pathway (override only if different)', 'Notes', ''].map(function (h) { return el('th', { text: h }); }))),
+        el('tbody', null, W.pov.map(function (v, i) {
+          return el('tr', null,
+            el('td', { class: 'moves' },
+              el('button', { class: 'icon', text: '↑', title: 'Move up', disabled: ro || i === 0, onclick: function () { swap(W.pov, i, i - 1); markDirty(); renderCams(); } }),
+              el('button', { class: 'icon', text: '↓', title: 'Move down', disabled: ro || i === W.pov.length - 1, onclick: function () { swap(W.pov, i, i + 1); markDirty(); renderCams(); } })),
+            el('td', null, el('input', { class: 'num', value: v.camNum || '', placeholder: '#', disabled: ro, 'aria-label': 'POV camera number', oninput: function (e) { v.camNum = e.target.value.trim(); markDirty(); } })),
+            el('td', null, el('select', { class: 'cam wide', value: v.camId || '', disabled: ro, 'aria-label': 'POV camera position', onchange: function (e) { v.camId = e.target.value; markDirty(); renderCams(); } },
+              el('option', { value: '', text: 'Camera position…' }), povOpts.map(function (c) { return el('option', { value: c.id, text: c.desc + ' (' + c.type + ')' }); }))),
+            el('td', null, el('input', { class: 'ccu', value: v.fs || '', placeholder: 'FS #', disabled: ro, 'aria-label': 'FS', oninput: function (e) { v.fs = e.target.value; markDirty(); } })),
+            el('td', null, el('input', { class: 'path', value: v.pathOverride || '', placeholder: defPath(v.camId) || 'pathway', title: defPath(v.camId), disabled: ro, 'aria-label': 'POV pathway override',
+              oninput: function (e) { v.pathOverride = e.target.value; markDirty(); } })),
+            el('td', null, el('input', { class: 'note', value: v.notes || '', disabled: ro, 'aria-label': 'POV notes', oninput: function (e) { v.notes = e.target.value; markDirty(); } })),
+            el('td', null, el('button', { class: 'icon danger', text: '✕', title: 'Remove', disabled: ro, onclick: function () { W.pov.splice(i, 1); markDirty(); renderCams(); } })));
+        }))) : el('p', { class: 'muted small', text: 'No POV cameras on this game yet.' });
+      add(camBox, [
+        el('div', { class: 'row' }, el('h2', { style: 'margin:0', text: 'Camera plan' }), el('span', { class: 'spacer' }),
+          manned.length ? chip(noCcu ? noCcu + ' without CCU' : 'All CCUs set', noCcu ? 'warn' : 'ok') : null,
+          W.pov.length ? chip(noFs ? noFs + ' POV without FS' : 'All FS set', noFs ? 'warn' : 'ok') : null),
+        el('p', { class: 'small muted', text: 'CCUs and FS change every game, so they start blank and are never copied. Pathways come from Camera Positions – type an override only when this game is different.' }),
+        el('h3', { text: 'Manned cameras – CCU' }), el('div', { class: 'table-wrap' }, mannedTable),
+        el('h3', { text: 'POV cameras (unmanned) – FS' }), el('div', { class: 'table-wrap' }, povTable),
+        ro ? null : el('div', { class: 'add-row' }, el('button', { text: '+ Add POV camera', onclick: function () {
+          W.pov.push({ _id: ++uid, camNum: '', camId: '', fs: '', pathOverride: '', notes: '' }); markDirty(); renderCams();
+        } }))
+      ]);
     }
 
     function slotRow(r, i, n, dups) {
@@ -591,16 +668,17 @@
           el('button', { class: 'icon', title: 'Move up', text: '↑', disabled: ro || i === 0, onclick: function () { move(r, -1); } }),
           el('button', { class: 'icon', title: 'Move down', text: '↓', disabled: ro || i === n - 1, onclick: function () { move(r, 1); } })),
         el('td', null, el('input', { class: 'label', value: r.slot, disabled: ro, 'aria-label': 'Slot label',
-          oninput: function (e) { r.slot = e.target.value; r._auto = false; markDirty(); } })),
+          oninput: function (e) { r.slot = e.target.value; r._auto = false; markDirty(); } }), null),
         el('td', null, el('select', { class: 'pos', value: r.position, disabled: ro, 'aria-label': 'Position', onchange: function (e) {
           r.position = e.target.value; if (r._auto) r.slot = label(r.position, r._n || 1, r.camNum);
-          if (!isCam(r.position)) { r.camNum = ''; r.camId = ''; }
+          if (!isCam(r.position)) { r.camNum = ''; r.camId = ''; r.ccu = ''; r.pathOverride = ''; }
           markDirty(); renderSlots();
         } }, posOpts.map(function (p) { return el('option', { value: p.name, text: p.name + (p.active ? '' : ' (retired)') }); }))),
         el('td', null, camera ? el('div', { class: 'row', style: 'gap:.3rem;flex-wrap:nowrap' },
           el('input', { class: 'num', value: r.camNum, placeholder: '#', disabled: ro, 'aria-label': 'Camera number', oninput: function (e) {
             r.camNum = e.target.value.trim(); markDirty();
             if (r._auto) { r.slot = label(r.position, r._n || 1, r.camNum); e.target.closest('tr').querySelector('input.label').value = r.slot; }
+            renderCams();
           } }),
           el('select', { class: 'cam', value: r.camId, disabled: ro, 'aria-label': 'Camera position', onchange: function (e) { r.camId = e.target.value; markDirty(); renderSlots(); } },
             el('option', { value: '', text: 'Camera position…' }),
@@ -664,7 +742,7 @@
           var rows = [];
           for (var i = 1; i <= k; i++) {
             var n = existing + i;
-            rows.push({ _id: ++uid, _auto: true, _n: n, crew: crew, slot: label(pos, n, ''), position: pos, camNum: '', camId: '', email: '', source: 'Added', copiedFrom: '', notes: '' });
+            rows.push({ _id: ++uid, _auto: true, _n: n, crew: crew, slot: label(pos, n, ''), position: pos, camNum: '', camId: '', ccu: '', pathOverride: '', email: '', source: 'Added', copiedFrom: '', notes: '' });
           }
           Array.prototype.splice.apply(W.positions, [at + 1, 0].concat(rows));
           markDirty(); renderSlots(); renderCrews();
@@ -761,29 +839,43 @@
 
     /* ----- actions ----- */
     function copyFrom() {
-      var list = d.copyable.slice().sort(function (a, b) {
-        var as = a.sportCode === g.sportCode ? 0 : 1, bs = b.sportCode === g.sportCode ? 0 : 1;
-        return as - bs || b.date.localeCompare(a.date);
-      });
+      var list = d.copyable;   // server sorts: best match, same sport, same network type, others; newest first
       if (!list.length) { toast('No other game has a crew sheet yet.', true); return; }
-      var sel = el('select', { style: 'width:100%' }, list.map(function (x) { return el('option', { value: x.code, text: fmtDate(x.date) + ' · ' + x.sport + ' vs ' + x.opp + ' (' + x.slots + ' slots)' }); }));
+      var NET = { 'ESPN+': 'ESPN+', STREAM: 'Stream', LINEAR: 'Linear', VIDEOBOARD: 'Videoboard only' };
+      var groups = [['best', 'Best match – same sport and network type'], ['sport', 'Same sport, different network type'],
+        ['network', 'Same network type, different sport'], ['other', 'Other games']];
+      var sel = el('select', { style: 'width:100%' }, groups.map(function (gr) {
+        var items = list.filter(function (x) { return x.match === gr[0]; });
+        if (!items.length) return null;
+        return el('optgroup', { label: gr[1] }, items.map(function (x) {
+          return el('option', { value: x.code, text: fmtDate(x.date) + ' · ' + x.sport + ' vs ' + x.opp + ' · ' + (x.netClass === 'VIDEOBOARD' ? 'Videoboard only' : x.network || 'no network') +
+            ' (' + x.slots + ' slots' + (x.pov ? ', ' + x.pov + ' POV' : '') + ')' });
+        }));
+      }));
+      sel.value = list[0].code;
       var cSlots = el('input', { type: 'checkbox', checked: true }), cPeople = el('input', { type: 'checkbox' }),
         cSched = el('input', { type: 'checkbox', checked: true }), cStrike = el('input', { type: 'checkbox', checked: true });
-      modal('Copy from another game', el('div', { style: 'display:grid;gap:.6rem' }, sel,
-        el('label', { class: 'row' }, cSlots, 'Crew slots, camera numbers and camera positions'),
+      modal('Copy crew from game', el('div', { style: 'display:grid;gap:.6rem' },
+        el('p', { class: 'small muted', text: 'This game: ' + g.sport + ' · ' + (g.network || 'no network') + (d.netClass ? ' (' + NET[d.netClass] + ')' : '') +
+          '. Linear networks (ESPN, ESPN2, FS1, CBS…) share crews; ESPN+, Stream and Videoboard-only games are each their own type. Men\u2019s and women\u2019s basketball count as the same sport.' }),
+        sel,
+        el('label', { class: 'row' }, cSlots, 'Crew slots, camera numbers, camera positions and POV cameras'),
         el('label', { class: 'row', style: 'margin-left:1.4rem' }, cPeople, 'Also copy who was assigned'),
         el('label', { class: 'row' }, cSched, 'Schedule'), el('label', { class: 'row' }, cStrike, 'Strike plan'),
-        el('p', { class: 'small muted', text: 'This replaces what’s on this game in the editor. Nothing is saved until you click Save.' })),
+        el('p', { class: 'small muted', text: 'CCUs and FS are left blank. This replaces what\u2019s on this game in the editor; nothing is saved until you click Save.' })),
         [{ label: 'Cancel', value: false }, { label: 'Copy', value: true, primary: true }]).then(function (ok) {
         if (!ok) return;
         api('gameRows', { game: sel.value }).then(function (x) {
-          if (cSlots.checked) W.positions = x.positions.map(function (p) {
-            return Object.assign({ _id: ++uid }, p, { email: cPeople.checked && people[p.email] ? p.email : '', source: 'Copied', copiedFrom: x.game.code });
-          });
+          if (cSlots.checked) {
+            W.positions = x.positions.map(function (p) {
+              return Object.assign({ _id: ++uid }, p, { ccu: '', email: cPeople.checked && people[p.email] ? p.email : '', source: 'Copied', copiedFrom: x.game.code });
+            });
+            W.pov = (x.pov || []).map(function (v) { return Object.assign({ _id: ++uid }, v, { fs: '' }); });
+          }
           if (cSched.checked) W.schedule = x.schedule.map(function (r) { return Object.assign({ _id: ++uid }, r, { source: 'Copied' }); });
           if (cStrike.checked) W.strike = x.strike.map(function (s) { return Object.assign({ _id: ++uid }, s); });
           W.copiedFrom = x.game.code;
-          markDirty(); renderAll(); toast('Copied from ' + x.game.code + ' – review, then Save');
+          markDirty(); renderAll(); toast('Copied from ' + x.game.code + ' – add CCUs and FS, then Save');
         }).catch(function (e) { toast(e.message, true); });
       });
     }
@@ -793,7 +885,8 @@
       CREWS.forEach(function (c) { W.positions.forEach(function (p) { if (p.crew === c) ordered.push(p); }); });
       return {
         game: g.code, version: d.version, crews: W.crews, copiedFrom: W.copiedFrom,
-        positions: ordered.map(function (p) { return { crew: p.crew, slot: p.slot, position: p.position, camNum: p.camNum, camId: p.camId, email: p.email, source: p.source, copiedFrom: p.copiedFrom, notes: p.notes }; }),
+        positions: ordered.map(function (p) { return { crew: p.crew, slot: p.slot, position: p.position, camNum: p.camNum, camId: p.camId, ccu: p.ccu, pathOverride: p.pathOverride, email: p.email, source: p.source, copiedFrom: p.copiedFrom, notes: p.notes }; }),
+        pov: W.pov.map(function (v) { return { camNum: v.camNum, camId: v.camId, fs: v.fs, pathOverride: v.pathOverride, notes: v.notes }; }),
         schedule: W.schedule.map(function (r) { return { label: r.label, anchor: r.anchor, offset: r.offset, override: r.override, crewCall: !!r.crewCall, crewCallFor: r.crewCallFor, source: r.source, notes: r.notes }; }),
         strike: W.strike.map(function (s) { return { dept: s.dept, instr: s.instr }; })
       };
@@ -838,7 +931,7 @@
       ro ? el('div', { class: 'notice warn', text: 'Read only: ' + d.whyNot }) : null,
       saveBar,
       el('div', { class: 'grid2' },
-        el('div', null, crewsBox, slotsBox, el('div', { style: 'height:1rem' }), schedBox, el('div', { style: 'height:1rem' }), strikeBox),
+        el('div', null, crewsBox, slotsBox, el('div', { style: 'height:1rem' }), camBox, el('div', { style: 'height:1rem' }), schedBox, el('div', { style: 'height:1rem' }), strikeBox),
         side)
     ]);
     renderAll();
