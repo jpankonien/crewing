@@ -15,11 +15,11 @@ window.CREW_BRAND = {
   favicon: '',                   // e.g. 'media/brand/favicon.png'
 
   colors: {
-    header: '#0f1d33',           // top bar, crew headers in the editor
+    header: '#154734',           // top bar, crew headers in the editor
     headerHover: '#1b2d4d',      // top-bar hover / active link
     headerText: '#ffffff',
-    accent: '#1f6feb',           // buttons, links, "you" chips
-    accentText: '#ffffff',
+    accent: '#FFB81C',           // buttons, links, "you" chips
+    accentText: '#000000',
     background: '#f3f5f9',       // page background
     liveDot: '#ff4d4d',          // the dot before the site name (hidden when a logo is set)
     sheetBar: '#000000',         // section bars on the crew sheet (screen and print)
@@ -36,7 +36,7 @@ window.CREW_BRAND = {
   // NETWORK column of the Master Schedule. If the file is missing, the network name shows as text.
   networkLogoHeight: 44,         // pixels on the crew sheet
   networkLogos: {
-    'ESPN+': 'media/networks/espn-plus.png',
+    'ESPN+': 'media/networks/espnplus.png',
     'ESPN': 'media/networks/espn.png',
     'ESPN2': 'media/networks/espn2.png',
     'ESPNU': 'media/networks/espnu.png',
@@ -46,7 +46,7 @@ window.CREW_BRAND = {
     'CBS': 'media/networks/cbs.png',
     'CBSSN': 'media/networks/cbssn.png',
     'TNT': 'media/networks/tnt.png',
-    'STREAM': 'media/networks/stream.png',
-    'Videoboard Only': 'media/networks/videoboard.png'
+    'STREAM': 'media/networks/baylorvision.png',
+    'Videoboard Only': 'media/networks/baylorvision.png'
   }
 };
