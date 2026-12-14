@@ -8,11 +8,11 @@ window.CREW_BRAND = {
   siteName: '',
 
   // Your logo: shown in the top bar and the top-left of every crew sheet. '' = none.
-  logo: '',                      // e.g. 'media/brand/logo.png'
+  logo: 'media/networks/baylorvision.png',                      // e.g. 'media/brand/logo.png'
   // Optional second logo on the top-right of crew sheets (e.g. conference or school mark). '' = none.
   sheetLogoRight: '',            // e.g. 'media/brand/conference.png'
   // Optional browser-tab icon. '' = the default red dot.
-  favicon: '',                   // e.g. 'media/brand/favicon.png'
+  favicon: 'media/brand/baylorlogo.png',                   // e.g. 'media/brand/favicon.png'
 
   colors: {
     header: '#154734',           // top bar, crew headers in the editor
